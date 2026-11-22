@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -198,6 +199,11 @@ fun SettingsScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    ReminderPauseSetting(viewModel)
+                }
+            }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     var quickRecordingEnabled by remember {
@@ -1635,6 +1641,59 @@ private fun needsBluetoothConnectPermission(context: android.content.Context): B
     return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) !=
         android.content.pm.PackageManager.PERMISSION_GRANTED
+}
+
+@Composable
+private fun ReminderPauseSetting(viewModel: SettingsViewModel) {
+    val until by viewModel.pausedUntil.collectAsState(initial = 0L)
+    val disabled = com.ghostgramlabs.speakalert.ui.components.reminderPauseIsActive(until)
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    val description = when {
+        until == com.ghostgramlabs.speakalert.domain.PAUSE_UNTIL_RESUMED ->
+            stringResource(R.string.reminder_pause_until_resumed)
+        disabled -> stringResource(
+            R.string.home_pause_banner,
+            com.ghostgramlabs.speakalert.util.DateUtils.formatSmartDate(until)
+        )
+        else -> stringResource(R.string.reminder_pause_description)
+    }
+
+    SwitchRow(
+        text = stringResource(R.string.reminder_pause_disable),
+        description = description,
+        checked = disabled,
+        onCheckedChange = { if (it) showOptions = true else viewModel.setPausedUntil(0L) }
+    )
+    if (showOptions) {
+        AlertDialog(
+            onDismissRequest = { showOptions = false },
+            title = { Text(stringResource(R.string.reminder_pause_disable)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.reminder_pause_description))
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            viewModel.setPausedUntil(com.ghostgramlabs.speakalert.domain.nextLocalMidnight())
+                            showOptions = false
+                        }
+                    ) { Text(stringResource(R.string.reminder_pause_today)) }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            viewModel.setPausedUntil(com.ghostgramlabs.speakalert.domain.PAUSE_UNTIL_RESUMED)
+                            showOptions = false
+                        }
+                    ) { Text(stringResource(R.string.reminder_pause_until_resumed)) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showOptions = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable

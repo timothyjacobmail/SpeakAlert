@@ -204,6 +204,12 @@ class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 10)
 
     // Quiet Time State
+    val pausedUntil = settingsRepository.pauseRemindersUntil
+
+    fun setPausedUntil(until: Long) {
+        viewModelScope.launch { settingsRepository.setPauseRemindersUntil(until) }
+    }
+
     val quietTimeEnabled = settingsRepository.quietTimeEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val quietTimeStartHour = settingsRepository.quietTimeStartHour

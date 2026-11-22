@@ -101,19 +101,7 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     val quietHours by viewModel.quietHours.collectAsState()
     val pausedUntil by viewModel.pausedUntil.collectAsState()
-    // Cleared the moment the pause actually ends rather than on a polling tick, so the banner
-    // never outlives the state it describes. Sleeping exactly as long as the pause has left also
-    // means no timer runs while nothing is pending.
-    var clockTick by remember { mutableStateOf(System.currentTimeMillis()) }
-    val isPaused = pausedUntil > clockTick
-    LaunchedEffect(pausedUntil) {
-        clockTick = System.currentTimeMillis()
-        val remaining = pausedUntil - clockTick
-        if (remaining > 0) {
-            delay(remaining)
-            clockTick = System.currentTimeMillis()
-        }
-    }
+    val isPaused = com.ghostgramlabs.speakalert.ui.components.reminderPauseIsActive(pausedUntil)
     var showPauseSheet by remember { mutableStateOf(false) }
     val unnamedTitleStyle = com.ghostgramlabs.speakalert.ui.settings.rememberUnnamedReminderTitleStyle()
     var selectedFilter by remember { mutableStateOf(FilterType.TODAY) }
@@ -1471,7 +1459,12 @@ private fun PausedBanner(
     onResume: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val endLabel = remember(until) { DateUtils.formatSmartDate(until) }
+    val label = if (until == com.ghostgramlabs.speakalert.domain.PAUSE_UNTIL_RESUMED) {
+        stringResource(R.string.reminder_pause_disabled)
+    } else {
+        val endLabel = remember(until) { DateUtils.formatSmartDate(until) }
+        stringResource(R.string.home_pause_banner, endLabel)
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1489,7 +1482,7 @@ private fun PausedBanner(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = stringResource(R.string.home_pause_banner, endLabel),
+                text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
@@ -1584,14 +1577,7 @@ private fun PauseRemindersSheet(
                 onPause(System.currentTimeMillis() + 4 * 60 * 60_000L)
             }
             PauseChoice(stringResource(R.string.home_pause_today)) {
-                val endOfDay = java.util.Calendar.getInstance().apply {
-                    add(java.util.Calendar.DAY_OF_YEAR, 1)
-                    set(java.util.Calendar.HOUR_OF_DAY, 0)
-                    set(java.util.Calendar.MINUTE, 0)
-                    set(java.util.Calendar.SECOND, 0)
-                    set(java.util.Calendar.MILLISECOND, 0)
-                }
-                onPause(endOfDay.timeInMillis)
+                onPause(com.ghostgramlabs.speakalert.domain.nextLocalMidnight())
             }
             PauseChoice(stringResource(R.string.home_pause_pick)) { showEndTimePicker = true }
         }

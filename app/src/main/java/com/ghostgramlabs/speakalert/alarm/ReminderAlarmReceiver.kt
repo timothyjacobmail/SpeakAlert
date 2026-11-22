@@ -153,11 +153,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                 }
                 
-                // An explicit, time-boxed "not until X" the user set minutes ago. It outranks the
-                // DND bypass, which is a standing preference about loudness rather than about
-                // whether the reminder should happen at all. Suppression reuses the quiet-hours
-                // path below, so a paused reminder lands in Missed and each reminder's own
-                // MissedPolicy still decides whether it catches up afterwards.
+                // Both timed and manual pauses override DND bypass. Route paused occurrences to
+                // Missed and advance repeating reminders through the same path as quiet hours.
                 val pauseUntil = settingsRepository.pauseRemindersUntil.first()
                 val isPaused = pauseUntil > now
                 if (isPaused) {

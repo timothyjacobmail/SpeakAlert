@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="reminder_pause_disable">Disable reminders</string>
+    <string name="reminder_pause_today">Only for today</string>
+    <string name="reminder_pause_until_resumed">Until I turn them back on</string>
+    <string name="reminder_pause_disabled">Reminders disabled</string>
+    <string name="reminder_pause_description">Alerts due while disabled go to Missed.</string>
+</resources>
