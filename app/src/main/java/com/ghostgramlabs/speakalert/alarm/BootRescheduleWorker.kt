@@ -57,6 +57,7 @@ class BootRescheduleWorker internal constructor(
             val dndBypassEnabled = settingsRepository.dndBypassEnabled.first()
             val loopTimeoutMinutes = settingsRepository.loopTimeoutMinutes.first()
             val followUpMaxRepeats = settingsRepository.followUpMaxRepeats.first()
+            val globallyPausedUntil = settingsRepository.pauseRemindersUntil.first()
 
             val activeReminders = repository.getAllActiveReminders()
             FileLogger.log("BOOT_WORKER: Found ${activeReminders.size} active reminders")
@@ -72,6 +73,13 @@ class BootRescheduleWorker internal constructor(
             val silenceForDnd = isDndActive && !dndBypassEnabled
 
             activeReminders.forEach { reminder ->
+                val alertsPaused = maxOf(globallyPausedUntil, reminder.alertsPausedUntil) > now
+                val suppressionReason = when {
+                    alertsPaused -> "pause"
+                    silenceForDnd -> "DND with bypass off"
+                    suppressRestartNotifications -> "device restart"
+                    else -> null
+                }
                 val triggerTime = reminder.snoozeUntil ?: reminder.nextTriggerAt
                 val followUpAt = reminder.pendingFollowUpAt
                 var persistedReminder = reminder
@@ -109,7 +117,7 @@ class BootRescheduleWorker internal constructor(
                     missedRepository.insertMissedReminder(missedEntry)
                      
                     // 2. Show Missed Notification (No Service Start)
-                    if (shouldShowMissedNotification && !suppressRestartNotifications && !silenceForDnd) {
+                    if (shouldShowMissedNotification && suppressionReason == null) {
                         val strings = com.ghostgramlabs.speakalert.util.AppLocale.localizedContext(applicationContext)
                         val dateTimeStr = com.ghostgramlabs.speakalert.util.DateUtils.formatDateTime(triggerTime)
                         val textContent = reminder.reminderText?.let { "\n$it" } ?: ""
@@ -132,8 +140,7 @@ class BootRescheduleWorker internal constructor(
                             ToneAlertPlayer.start(applicationContext, loopTimeoutMinutes, toneOnlyAlertToneUri, dndBypass = dndBypassEnabled)
                         }
                     } else if (shouldShowMissedNotification) {
-                        val reason = if (silenceForDnd) "DND with bypass off" else "device restart"
-                        FileLogger.log("BOOT_WORKER: Suppressed missed notification for ${reminder.id} during $reason")
+                        FileLogger.log("BOOT_WORKER: Suppressed missed notification for ${reminder.id} during $suppressionReason")
                     } else {
                         FileLogger.log("BOOT_WORKER: MissedPolicy SKIP_TO_NEXT - no missed notification for ${reminder.id}")
                     }
@@ -203,7 +210,7 @@ class BootRescheduleWorker internal constructor(
                             }
                             FileLogger.log("BOOT_WORKER: Follow-up chain resumed for ${reminder.id} at $nextFollowUpAt (fired $firedSoFar)")
                         }
-                        if (!suppressRestartNotifications && !silenceForDnd) {
+                        if (suppressionReason == null) {
                             val followUpPayload = buildReminderAlertPayload(
                                 reminder = persistedReminder,
                                 isFollowUpTrigger = true,
@@ -226,8 +233,7 @@ class BootRescheduleWorker internal constructor(
                                 ToneAlertPlayer.start(applicationContext, loopTimeoutMinutes, toneOnlyAlertToneUri, dndBypass = dndBypassEnabled)
                             }
                         } else {
-                            val reason = if (silenceForDnd) "DND with bypass off" else "device restart"
-                            FileLogger.log("BOOT_WORKER: Suppressed follow-up notification for ${reminder.id} during $reason")
+                            FileLogger.log("BOOT_WORKER: Suppressed follow-up notification for ${reminder.id} during $suppressionReason")
                         }
                     }
                 }

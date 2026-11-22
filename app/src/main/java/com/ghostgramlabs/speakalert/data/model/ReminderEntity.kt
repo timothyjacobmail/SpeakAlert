@@ -42,5 +42,8 @@ data class ReminderEntity(
 
     // How many follow-up checks have already fired in the current cycle. Reset to 0 when the
     // reminder fires normally (or after snooze), so follow-ups can't nag forever until Done.
-    val followUpFireCount: Int = 0
+    val followUpFireCount: Int = 0,
+
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val alertsPausedUntil: Long = 0L
 )

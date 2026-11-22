@@ -50,21 +50,17 @@ class RecordedReminderRepositoryExpiryTest {
         assertEquals(listOf(fresh, text), repository.getAllActiveReminders())
     }
 
-    @Test fun `editing preserves the original creation date and cleanup deadline`() = runTest {
+    @Test fun `editing with unchanged audio reuses the original cleanup deadline`() = runTest {
         val original = recorded(7, now - 600_000L)
-        whenever(dao.getReminderById(7)).thenReturn(original)
+        whenever(dao.updatePreservingPause(any())).thenReturn(original)
         val repository = repository()
         repository.updateReminder(original.copy(title = "Edited", createdAt = now))
-        val saved = argumentCaptor<ReminderEntity>()
-        verify(dao).updateReminder(saved.capture())
-        assertEquals(original.createdAt, saved.firstValue.createdAt)
-        assertEquals("Edited", saved.firstValue.title)
         assertTrue("An unchanged expiry must reuse the already scheduled cleanup", scheduled.isEmpty())
     }
 
     @Test fun `attaching a recording to a text reminder schedules its original creation deadline`() = runTest {
         val original = recorded(7, now - 600_000L).copy(audioPath = null)
-        whenever(dao.getReminderById(7)).thenReturn(original)
+        whenever(dao.updatePreservingPause(any())).thenReturn(original)
         repository().updateReminder(original.copy(audioPath = recorded(7, now).audioPath, createdAt = now))
         assertEquals(original.createdAt, scheduled.single().createdAt)
         assertEquals(original.id, scheduled.single().id)

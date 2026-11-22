@@ -13,9 +13,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -384,10 +387,14 @@ fun ReminderCard(
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onDuplicateClick: (() -> Unit)? = null,
+    alertsPausedUntil: Long = 0L,
+    onPauseAlerts: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     var showMenu by remember { mutableStateOf(false) }
+    var showPauseDialog by rememberSaveable { mutableStateOf(false) }
+    val alertsPaused = reminderPauseIsActive(alertsPausedUntil) && !isCompleted
 
     // Pulse animation for playing state
     val pulseAlpha = if (isPlaying) {
@@ -418,6 +425,7 @@ fun ReminderCard(
         RecurrenceType.YEARLY -> stringResource(R.string.rec_yearly)
         RecurrenceType.CUSTOM -> stringResource(R.string.rec_custom)
     }
+    val pausedLabel = if (alertsPaused) stringResource(R.string.reminder_pause_alerts_disabled) else null
     val subtitleLine = listOfNotNull(
         dateLabel.takeIf { it.isNotEmpty() },
         recurrenceLabel
@@ -450,6 +458,7 @@ fun ReminderCard(
                 role = Role.Button
                 stateDescription = when {
                     isCompleted -> stateCompleted
+                    pausedLabel != null -> pausedLabel
                     isPlaying -> statePlaying
                     else -> stateActive
                 }
@@ -543,6 +552,13 @@ fun ReminderCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (pausedLabel != null) {
+                        Text(
+                            text = pausedLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 
                 // Quick actions
@@ -744,6 +760,17 @@ fun ReminderCard(
         }
     }
 
+    if (showPauseDialog && onPauseAlerts != null && !isCompleted) {
+        ReminderPauseDialog(
+            title = stringResource(R.string.reminder_pause_disable_one),
+            onDismiss = { showPauseDialog = false },
+            onPause = {
+                showPauseDialog = false
+                onPauseAlerts(it)
+            }
+        )
+    }
+
     if (showMenu) {
         ModalBottomSheet(
             onDismissRequest = { showMenu = false },
@@ -752,6 +779,7 @@ fun ReminderCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp)
                     .navigationBarsPadding()
                     .padding(bottom = 24.dp),
@@ -781,6 +809,19 @@ fun ReminderCard(
                     },
                     emphasize = true
                 )
+
+                if (onPauseAlerts != null && !isCompleted) {
+                    ActionSheetRow(
+                        icon = Icons.Filled.Notifications,
+                        label = stringResource(
+                            if (alertsPaused) R.string.reminder_pause_enable_one else R.string.reminder_pause_disable_one
+                        ),
+                        onClick = {
+                            showMenu = false
+                            if (alertsPaused) onPauseAlerts(0L) else showPauseDialog = true
+                        }
+                    )
+                }
 
                 if (isPlaying && (hasAudio || (hasText && isTextToSpeechEnabled))) {
                     ActionSheetRow(

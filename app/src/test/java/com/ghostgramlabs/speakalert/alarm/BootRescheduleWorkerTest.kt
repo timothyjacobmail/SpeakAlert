@@ -28,11 +28,14 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 
 import com.ghostgramlabs.speakalert.MainDispatcherRule
@@ -87,6 +90,7 @@ class BootRescheduleWorkerTest {
         whenever(settingsRepository.loopTimeoutMinutes).thenReturn(MutableStateFlow(10))
         whenever(settingsRepository.dndBypassEnabled).thenReturn(MutableStateFlow(true))
         whenever(settingsRepository.followUpMaxRepeats).thenReturn(MutableStateFlow(0))
+        whenever(settingsRepository.pauseRemindersUntil).thenReturn(MutableStateFlow(0L))
         whenever(taskExecutor.serialTaskExecutor).thenReturn(serialExecutor)
         whenever(taskExecutor.mainThreadExecutor).thenReturn(directExecutor)
         whenever(workerParams.taskExecutor).thenReturn(taskExecutor)
@@ -135,6 +139,29 @@ class BootRescheduleWorkerTest {
             verify(missedRepository).insertMissedReminder(any())
             verify(repository).updateReminder(any())
             verify(scheduler).cancel(any())
+        }
+    }
+
+    @Test
+    fun `clock changes suppress the paused reminder but still notify for another overdue reminder`() = runTest {
+        val now = System.currentTimeMillis()
+        val paused = ReminderEntity(id = 21L, title = "Paused", nextTriggerAt = now - 60_000L, alertsPausedUntil = Long.MAX_VALUE)
+        val active = ReminderEntity(id = 22L, title = "Active", nextTriggerAt = now - 60_000L)
+        whenever(repository.getAllActiveReminders()).thenReturn(listOf(paused, active))
+        whenever(workerParams.inputData).thenReturn(
+            workDataOf(BootRescheduleWorker.KEY_TRIGGER_ACTION to Intent.ACTION_TIME_CHANGED)
+        )
+
+        mockConstruction(NotificationHelper::class.java).use { notificationMocks ->
+            val result = BootRescheduleWorker(app, workerParams, requestWidgetUpdate = {}).doWork()
+
+            assertTrue(result is ListenableWorker.Result.Success)
+            verify(notificationMocks.constructed().single()).showNotification(
+                eq(active.id), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), any(), any(),
+                any(), any(), any(), any(), any(), any()
+            )
+            verifyNoMoreInteractions(notificationMocks.constructed().single())
+            verify(missedRepository, times(2)).insertMissedReminder(any())
         }
     }
 

@@ -1665,32 +1665,12 @@ private fun ReminderPauseSetting(viewModel: SettingsViewModel) {
         onCheckedChange = { if (it) showOptions = true else viewModel.setPausedUntil(0L) }
     )
     if (showOptions) {
-        AlertDialog(
-            onDismissRequest = { showOptions = false },
-            title = { Text(stringResource(R.string.reminder_pause_disable)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.reminder_pause_description))
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            viewModel.setPausedUntil(com.ghostgramlabs.speakalert.domain.nextLocalMidnight())
-                            showOptions = false
-                        }
-                    ) { Text(stringResource(R.string.reminder_pause_today)) }
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            viewModel.setPausedUntil(com.ghostgramlabs.speakalert.domain.PAUSE_UNTIL_RESUMED)
-                            showOptions = false
-                        }
-                    ) { Text(stringResource(R.string.reminder_pause_until_resumed)) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showOptions = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+        com.ghostgramlabs.speakalert.ui.components.ReminderPauseDialog(
+            title = stringResource(R.string.reminder_pause_disable),
+            onDismiss = { showOptions = false },
+            onPause = { until ->
+                viewModel.setPausedUntil(until)
+                showOptions = false
             }
         )
     }

@@ -155,8 +155,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 
                 // Both timed and manual pauses override DND bypass. Route paused occurrences to
                 // Missed and advance repeating reminders through the same path as quiet hours.
-                val pauseUntil = settingsRepository.pauseRemindersUntil.first()
-                val isPaused = pauseUntil > now
+                val pauseUntil = maxOf(settingsRepository.pauseRemindersUntil.first(), reminder.alertsPausedUntil)
+                val isPaused = pauseUntil > System.currentTimeMillis()
                 if (isPaused) {
                     FileLogger.log("ALARM: Paused by user until $pauseUntil (now=$now)")
                 }

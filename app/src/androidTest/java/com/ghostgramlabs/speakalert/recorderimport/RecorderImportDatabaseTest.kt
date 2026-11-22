@@ -64,6 +64,31 @@ class RecorderImportDatabaseTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun reminderPauseSurvivesAnUpdateFromAnOlderSnapshot() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val dao = db.reminderDao()
+            val original = ReminderEntity(nextTriggerAt = 1_800_000_700_000L, createdAt = 1_800_000_000_000L)
+            val id = dao.insertReminder(original)
+            val secondId = dao.insertReminder(original)
+            dao.setAlertsPausedUntil(id, Long.MAX_VALUE)
+            dao.updatePreservingPause(original.copy(id = id, title = "Edited", createdAt = 1_800_000_100_000L))
+            val saved = requireNotNull(dao.getReminderById(id))
+            assertEquals("Edited", saved.title)
+            assertEquals(original.createdAt, saved.createdAt)
+            assertEquals(Long.MAX_VALUE, saved.alertsPausedUntil)
+            assertEquals(0L, dao.getReminderById(secondId)?.alertsPausedUntil)
+
+            dao.setAlertsPausedUntil(id, 0L)
+            dao.updatePreservingPause(saved.copy(title = "Renamed"))
+            assertEquals(0L, dao.getReminderById(id)?.alertsPausedUntil)
+        } finally { db.close() }
+    }
+
+    @Test fun installedDatabaseOpensWithReminderPauseMigration() {
+        assertEquals(9, AppDatabase.getDatabase(context).openHelper.writableDatabase.version)
+    }
+
     @Test fun journalAndReminderCommitTogetherAndConcurrentImportsKeepOneRow() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {

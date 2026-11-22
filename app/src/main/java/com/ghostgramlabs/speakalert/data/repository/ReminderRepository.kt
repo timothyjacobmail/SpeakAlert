@@ -20,6 +20,7 @@ interface ReminderRepository {
     suspend fun getAllActiveReminders(): List<ReminderEntity>
     suspend fun insertReminder(reminder: ReminderEntity): Long
     suspend fun updateReminder(reminder: ReminderEntity)
+    suspend fun setAlertsPausedUntil(id: Long, until: Long)
     suspend fun extendUnfiredReminder(id: Long, expectedTime: Long, updatedTime: Long, now: Long): Boolean
     suspend fun deleteReminder(reminder: ReminderEntity)
 }
@@ -48,15 +49,18 @@ class OfflineReminderRepository(
         return id
     }
     override suspend fun updateReminder(reminder: ReminderEntity) {
-        // The editor may construct a fresh entity while saving. Editing must never restart
-        // the seven-day lifetime of an existing reminder.
-        val original = reminderDao.getReminderById(reminder.id)
-        val updated = original?.let { reminder.copy(createdAt = it.createdAt) } ?: reminder
-        reminderDao.updateReminder(updated)
+        // Alarm and editor snapshots may predate a pause change. Keep the current pause and
+        // creation time under the same database transaction as the update.
+        val original = reminderDao.updatePreservingPause(reminder) ?: return
+        val updated = reminder.copy(createdAt = original.createdAt)
         // Playback, snooze and Done do not change expiry. Avoid another WorkManager database
         // transaction for each of those updates; the existing job and periodic sweep remain.
-        if (original == null || expiry.expiresAt(original) != expiry.expiresAt(updated)) requestExpiry(updated)
+        if (expiry.expiresAt(original) != expiry.expiresAt(updated)) requestExpiry(updated)
         SpeakAlertWidgetUpdater.requestUpdate(context)
+    }
+
+    override suspend fun setAlertsPausedUntil(id: Long, until: Long) {
+        reminderDao.setAlertsPausedUntil(id, until)
     }
     override suspend fun deleteReminder(reminder: ReminderEntity) {
         reminderDao.deleteReminder(reminder)

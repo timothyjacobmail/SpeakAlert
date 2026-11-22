@@ -916,6 +916,8 @@ fun HomeScreen(
                                 isCompleted = reminder.isCompleted,
                                 loopEnabled = reminder.loopPlayback,
                                 followUpCheckMinutes = reminder.followUpCheckMinutes,
+                                alertsPausedUntil = reminder.alertsPausedUntil,
+                                onPauseAlerts = { viewModel.setReminderAlertsPausedUntil(reminder.id, it) },
                                 onPlayClick = { 
                                     currentPlayingId = reminder.id
                                     viewModel.playReminder(context, reminder) 

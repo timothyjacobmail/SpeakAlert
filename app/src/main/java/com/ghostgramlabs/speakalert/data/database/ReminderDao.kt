@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.ghostgramlabs.speakalert.data.model.ReminderEntity
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,16 @@ interface ReminderDao {
 
     @Update
     suspend fun updateReminder(reminder: ReminderEntity)
+
+    @Transaction
+    suspend fun updatePreservingPause(reminder: ReminderEntity): ReminderEntity? {
+        val original = getReminderById(reminder.id) ?: return null
+        updateReminder(reminder.copy(createdAt = original.createdAt, alertsPausedUntil = original.alertsPausedUntil))
+        return original
+    }
+
+    @Query("UPDATE reminders SET alertsPausedUntil = :until WHERE id = :id AND isCompleted = 0")
+    suspend fun setAlertsPausedUntil(id: Long, until: Long)
 
     // Change only the deadline, and never overwrite a concurrent edit, Done or delivered alarm.
     @Query("""UPDATE reminders SET nextTriggerAt = :updatedTime

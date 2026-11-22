@@ -51,6 +51,10 @@ class HomeViewModel(
         viewModelScope.launch { settingsRepository.setPauseRemindersUntil(until) }
     }
 
+    fun setReminderAlertsPausedUntil(id: Long, until: Long) {
+        viewModelScope.launch { repository.setAlertsPausedUntil(id, until) }
+    }
+
     /**
      * The quiet-hours window, or null when it is off.
      *
@@ -345,7 +349,8 @@ class HomeViewModel(
             isCompleted = false,
             completedAt = null,
             snoozeUntil = null,
-            pendingFollowUpAt = null
+            pendingFollowUpAt = null,
+            alertsPausedUntil = 0L
         )
         val newId = repository.insertReminder(copy)
         alarmScheduler.schedule(copy.copy(id = newId))

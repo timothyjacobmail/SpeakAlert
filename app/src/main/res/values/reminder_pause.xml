@@ -5,4 +5,7 @@
     <string name="reminder_pause_until_resumed">Until I turn them back on</string>
     <string name="reminder_pause_disabled">Reminders disabled</string>
     <string name="reminder_pause_description">Alerts due while disabled go to Missed.</string>
+    <string name="reminder_pause_disable_one">Disable this reminder</string>
+    <string name="reminder_pause_enable_one">Enable this reminder</string>
+    <string name="reminder_pause_alerts_disabled">Alerts disabled</string>
 </resources>
