@@ -2,10 +2,13 @@ package com.ghostgramlabs.speakalert.transit
 
 import android.content.Context
 import android.content.pm.PackageManager
+import com.ghostgramlabs.speakalert.VoiceReminderApp
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URL
@@ -15,17 +18,36 @@ import javax.net.ssl.HttpsURLConnection
 
 internal object BusGoogleLookup {
     data class Result(val status: String, val estimate: Instant? = null, val connection: BusConnection? = null)
+    private val inFlight = mutableMapOf<List<BusJourney>, Deferred<List<Pair<BusJourney, Result>>>>()
     suspend fun announce(context: Context, text: String): String {
         val alert = BusAlert.decode(text) ?: return "Bus alert settings could not be read. Please edit this reminder."
-        val active = alert.journeys.filter { it.enabled }.distinctBy { lookupKey(it) }
-        val checked = withTimeoutOrNull(25_000) {
-            active.map { journey -> journey to check(context, journey) }
-        }
-        return (checked ?: active.map { it to Result("Lookup timed out.") }).joinToString(" ") { (journey, result) ->
+        return resolve(context, alert).joinToString(" ") { (journey, result) ->
             if (journey.connectedRoute) result.connection?.announcement(alert, journey, Instant.now())
                 ?: "Bus route from ${journey.stop.name} to ${journey.destination}. ${result.status}"
             else BusAlert.announcement(journey, result.estimate, Instant.now(), alert)
         }
+    }
+
+    suspend fun resolve(context: Context, alert: BusAlert): List<Pair<BusJourney, Result>> {
+        val active = alert.journeys.filter { it.enabled }.distinctBy { lookupKey(it) }
+        val app = context.applicationContext as VoiceReminderApp
+        // Playback and notification can request the same estimate at the same time.
+        val lookup = synchronized(inFlight) {
+            inFlight[active] ?: app.applicationScope.async { checkJourneys(app, active) }.also { pending ->
+                inFlight[active] = pending
+                pending.invokeOnCompletion {
+                    synchronized(inFlight) { inFlight.remove(active, pending) }
+                }
+            }
+        }
+        return lookup.await()
+    }
+
+    private suspend fun checkJourneys(context: Context, active: List<BusJourney>): List<Pair<BusJourney, Result>> {
+        val checked = withTimeoutOrNull(25_000) {
+            active.map { journey -> journey to check(context, journey) }
+        }
+        return checked ?: active.map { it to Result("Lookup timed out.") }
     }
 
     suspend fun check(context: Context, journey: BusJourney): Result = withContext(Dispatchers.IO) {

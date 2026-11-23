@@ -1,5 +1,13 @@
 package com.ghostgramlabs.speakalert.alarm
 
+import android.os.Bundle
+import com.ghostgramlabs.speakalert.transit.BusAlert
+import com.ghostgramlabs.speakalert.transit.BusDepartureNotificationWorker
+import com.ghostgramlabs.speakalert.transit.BusGoogleLookup
+import com.ghostgramlabs.speakalert.transit.busDepartureNotification
+import java.time.Instant
+import java.util.UUID
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -179,6 +187,16 @@ class NotificationHelper(private val context: Context) {
                 return false
             }
         }
+
+        val busAlert = if (isFollowUpAlert) null else BusAlert.decode(reminderText)
+        val scheduledBusTiming = busAlert?.let { alert ->
+            busDepartureNotification(
+                alert.journeys.filter { it.enabled }.distinctBy(BusGoogleLookup::lookupKey)
+                    .map { it to BusGoogleLookup.Result("") },
+                Instant.now()
+            )
+        }
+        val alertMessage = scheduledBusTiming?.expandedText ?: message
         
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -198,7 +216,7 @@ class NotificationHelper(private val context: Context) {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("reminderId", reminderId)
                 putExtra(ReminderAlertActivity.EXTRA_ALERT_TITLE, title)
-                putExtra(ReminderAlertActivity.EXTRA_ALERT_MESSAGE, message)
+                putExtra(ReminderAlertActivity.EXTRA_ALERT_MESSAGE, alertMessage)
                 putExtra(ReminderAlertActivity.EXTRA_PLAYBACK_AUDIO_PATH, audioPath)
                 putExtra(ReminderAlertActivity.EXTRA_PLAYBACK_TEXT, reminderText)
                 putExtra(ReminderAlertActivity.EXTRA_IS_FOLLOW_UP_ALERT, isFollowUpAlert)
@@ -284,8 +302,8 @@ class NotificationHelper(private val context: Context) {
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title ?: strings.getString(R.string.notif_default_title))
-            .setContentText(message ?: strings.getString(R.string.notif_default_text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message ?: strings.getString(R.string.notif_default_text)))
+            .setContentText(scheduledBusTiming?.compactText ?: alertMessage ?: strings.getString(R.string.notif_default_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(alertMessage ?: strings.getString(R.string.notif_default_text)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -297,7 +315,7 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(pendingIntent)
             .setDeleteIntent(dismissPendingIntent) // Handle notification swipe-dismiss
             .setAutoCancel(false) // Notification stays until user acts
-            .setOngoing(persistUntilDone) // When persistent, pin it so it isn't swiped away
+            .setOngoing(persistUntilDone && scheduledBusTiming == null)
             // setSilent(true) below suppresses sound, vibration, and lights on Android Q+,
             // so the silent-path defaults here are effectively informational.
             .setDefaults(if (toneOnlyMode || silentAlert) {
@@ -350,8 +368,23 @@ class NotificationHelper(private val context: Context) {
         builder.addAction(android.R.drawable.checkbox_on_background, strings.getString(R.string.notif_action_done), donePendingIntent)
         builder.addAction(android.R.drawable.ic_lock_idle_alarm, strings.getString(R.string.notif_action_snooze), snoozePendingIntent)
 
+        if (scheduledBusTiming != null) {
+            builder.setTimeoutAfter((scheduledBusTiming.expiresAt.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1L))
+        }
+        val busLookupToken = if (busAlert != null) {
+            UUID.randomUUID().toString().also { token ->
+                builder.addExtras(Bundle().apply {
+                    putString(BusDepartureNotificationWorker.LOOKUP_TOKEN, token)
+                    putInt(BusDepartureNotificationWorker.TEXT_HASH, reminderText.hashCode())
+                })
+            }
+        } else null
         return try {
             NotificationManagerCompat.from(context).notify(reminderId.toInt(), builder.build())
+            busLookupToken?.let { token ->
+                runCatching { BusDepartureNotificationWorker.enqueue(context, reminderId, token) }
+                    .onFailure { Log.w(TAG, "Could not queue bus departure lookup", it) }
+            }
             Log.d(TAG, "Notification posted successfully for reminderId=$reminderId")
             true
         } catch (e: SecurityException) {
