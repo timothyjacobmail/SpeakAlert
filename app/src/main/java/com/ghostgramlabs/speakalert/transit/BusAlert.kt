@@ -38,9 +38,13 @@ data class BusJourney(val stop: BusStop, val line: String, val destination: Stri
 
 @Keep
 data class BusAlert(val journeys: List<BusJourney>, val readTime: Boolean = true,
-    val readMinutes: Boolean = false, val readStop: Boolean = true, val readDirection: Boolean = false) {
+    val readMinutes: Boolean = false, val readStop: Boolean = true, val readDirection: Boolean = false,
+    val readBusNumber: Boolean? = null) {
+    // Older reminders always read the bus number and have no saved flag.
+    val speaksBusNumber get() = readBusNumber != false
+    internal val spokenFieldCount get() = listOf(speaksBusNumber, readTime, readMinutes, readStop, readDirection).count { it }
     fun valid() = journeys.size in 1..8 && journeys.all { it.valid() } && journeys.any { it.enabled } &&
-        (readTime || readMinutes)
+        spokenFieldCount > 0
     companion object {
         private const val PREFIX = "Bus alerts · "
         private const val MARKER = "\n[SpeakAlertBus:1]\n"
@@ -81,22 +85,32 @@ data class BusAlert(val journeys: List<BusJourney>, val readTime: Boolean = true
 
         fun announcement(journey: BusJourney, departure: Instant?, now: Instant, options: BusAlert,
             zone: ZoneId = M2Timetable.zone): String {
-            val stop = if (options.readStop) " at ${journey.stop.name.take(90)}" else ""
-            val direction = if (options.readDirection) " toward ${journey.destination.take(90)}" else ""
             val next = departure?.takeIf { it >= now } ?: if (journey.hasTimetable()) M2Timetable.nextScheduled(now) else null
-            if (next == null) return "No matching Google Maps estimate is available for bus ${journey.line}$stop$direction."
-            val source = if (departure != null && departure >= now) "Google Maps estimates" else "The timetable lists"
-            val details = mutableListOf<String>()
-            if (options.readTime) {
-                val day = next.atZone(zone).toLocalDate()
-                val suffix = if (day > now.atZone(zone).toLocalDate()) " tomorrow" else ""
-                details.add("at " + DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(next.atZone(zone)) + suffix)
+            val details = listOfNotNull(
+                if (options.speaksBusNumber) {
+                    if (journey.line.isBlank()) "bus number unavailable" else "Bus ${journey.line}"
+                } else null,
+                if (options.readStop) journey.stop.name.take(90) else null,
+                if (options.readDirection) "toward ${journey.destination.take(90)}" else null
+            ) + when {
+                next != null -> options.spokenTiming(next, now, zone)
+                options.readTime || options.readMinutes -> listOf("departure time unavailable")
+                else -> emptyList()
             }
-            if (options.readMinutes) {
-                val minutes = ((next.epochSecond - now.epochSecond + 59) / 60).coerceAtLeast(0)
-                details.add(if (minutes == 0L) "now" else "in $minutes ${if (minutes == 1L) "minute" else "minutes"}")
-            }
-            return "$source bus ${journey.line}$stop$direction ${details.joinToString(", ")}."
+            return details.joinToString(", ", postfix = ".")
         }
     }
+}
+
+internal fun BusAlert.spokenTiming(at: Instant, now: Instant, zone: ZoneId = M2Timetable.zone): List<String> {
+    val localTime = at.atZone(zone)
+    val nextDay = localTime.toLocalDate() > now.atZone(zone).toLocalDate()
+    val minutes = ((at.epochSecond - now.epochSecond + 59) / 60).coerceAtLeast(0)
+    return listOfNotNull(
+        if (readTime) DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(localTime) +
+            if (nextDay) " tomorrow" else "" else null,
+        if (readMinutes) {
+            if (minutes == 0L) "now" else "in $minutes ${if (minutes == 1L) "minute" else "minutes"}"
+        } else null
+    )
 }

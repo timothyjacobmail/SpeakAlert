@@ -40,7 +40,8 @@ class BusDepartureNotificationWorker(context: Context, params: WorkerParameters)
             val current = currentNotification() ?: return@withContext Result.success()
             val now = Instant.now()
             val timing = busDepartureNotification(departures, now)
-            val fallback = AppLocale.localizedContext(context).getString(R.string.bus_notification_time_unavailable)
+            val strings = AppLocale.localizedContext(context)
+            val fallback = strings.getString(R.string.bus_notification_time_unavailable)
             val builder = Notification.Builder.recoverBuilder(context, current)
                 .setContentText(timing?.compactText ?: fallback)
                 .setStyle(Notification.BigTextStyle().bigText(timing?.expandedText ?: fallback))
@@ -52,7 +53,17 @@ class BusDepartureNotificationWorker(context: Context, params: WorkerParameters)
                     manager.cancel(id.toInt())
                     return@withContext Result.success()
                 }
-                builder.setOngoing(false).setTimeoutAfter(remaining)
+                builder.setWhen(timing.expiresAt.toEpochMilli())
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(true)
+                    .setSubText(strings.getString(
+                        if (timing.departureCount > 1) R.string.bus_countdown_last_departure else R.string.bus_countdown_departure
+                    ))
+                    .setOngoing(false)
+                    .setTimeoutAfter(remaining)
+            } else {
+                builder.setShowWhen(false).setUsesChronometer(false).setSubText(null).setTimeoutAfter(0)
             }
             manager.notify(id.toInt(), builder.build())
             Result.success()

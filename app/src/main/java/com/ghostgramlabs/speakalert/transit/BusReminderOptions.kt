@@ -84,11 +84,13 @@ fun BusReminderOptions(alert: BusAlert, onChange: (BusAlert) -> Unit) {
     Text("Up to 8 buses or routes per reminder. Each enabled bus uses at most one Google request when the reminder plays. No continuous polling.",
         style = MaterialTheme.typography.bodySmall)
     Text("Read aloud", style = MaterialTheme.typography.titleMedium)
-    BusCheck("Departure time", alert.readTime, !alert.readTime || alert.readMinutes) { onChange(alert.copy(readTime = it)) }
-    BusCheck("Minutes remaining", alert.readMinutes, !alert.readMinutes || alert.readTime) { onChange(alert.copy(readMinutes = it)) }
-    BusCheck("Stop name", alert.readStop) { onChange(alert.copy(readStop = it)) }
-    BusCheck("Direction / destination", alert.readDirection) { onChange(alert.copy(readDirection = it)) }
-    Text("Keep departure time or minutes remaining selected. These choices and bus edits apply when you save the reminder.",
+    val canUncheck = alert.spokenFieldCount > 1
+    BusCheck("Bus number", alert.speaksBusNumber, !alert.speaksBusNumber || canUncheck) { onChange(alert.copy(readBusNumber = it)) }
+    BusCheck("Departure time", alert.readTime, !alert.readTime || canUncheck) { onChange(alert.copy(readTime = it)) }
+    BusCheck("Minutes remaining", alert.readMinutes, !alert.readMinutes || canUncheck) { onChange(alert.copy(readMinutes = it)) }
+    BusCheck("Stop name", alert.readStop, !alert.readStop || canUncheck) { onChange(alert.copy(readStop = it)) }
+    BusCheck("Direction / destination", alert.readDirection, !alert.readDirection || canUncheck) { onChange(alert.copy(readDirection = it)) }
+    Text("Choose at least one detail to read aloud. Your choices apply when you save the reminder.",
         style = MaterialTheme.typography.bodySmall)
     M2ReminderOptions(alert.journeys.first { it.enabled })
     Text("Google can return scheduled estimates and a limited set of journeys. A missing match does not mean no bus is running. Offline timetable fallback is available only for the original M2 preset.",

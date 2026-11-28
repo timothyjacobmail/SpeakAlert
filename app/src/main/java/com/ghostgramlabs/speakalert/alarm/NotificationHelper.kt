@@ -369,7 +369,15 @@ class NotificationHelper(private val context: Context) {
         builder.addAction(android.R.drawable.ic_lock_idle_alarm, strings.getString(R.string.notif_action_snooze), snoozePendingIntent)
 
         if (scheduledBusTiming != null) {
-            builder.setTimeoutAfter((scheduledBusTiming.expiresAt.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1L))
+            val departure = scheduledBusTiming.expiresAt.toEpochMilli()
+            builder.setWhen(departure)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setSubText(strings.getString(
+                    if (scheduledBusTiming.departureCount > 1) R.string.bus_countdown_last_departure else R.string.bus_countdown_departure
+                ))
+                .setTimeoutAfter((departure - System.currentTimeMillis()).coerceAtLeast(1L))
         }
         val busLookupToken = if (busAlert != null) {
             UUID.randomUUID().toString().also { token ->

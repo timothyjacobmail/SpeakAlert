@@ -3,38 +3,45 @@ package com.ghostgramlabs.speakalert.transit
 import com.google.gson.JsonObject
 import java.time.Duration
 import java.time.Instant
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal data class BusRide(val line: String, val board: String, val depart: Instant,
     val alight: String, val arrive: Instant, val walkBefore: Duration)
 
 internal data class BusConnection(val rides: List<BusRide>, val finish: Instant) {
-    fun announcement(alert: BusAlert, journey: BusJourney, now: Instant): String {
-        val clock = DateTimeFormatter.ofPattern("h:mm a", Locale.US).withZone(M2Timetable.zone)
+    fun announcement(
+        alert: BusAlert,
+        journey: BusJourney,
+        now: Instant,
+        includeWalkingDirections: Boolean = false
+    ): String {
         fun time(at: Instant): String {
-            val nextDay = at.atZone(M2Timetable.zone).toLocalDate() > now.atZone(M2Timetable.zone).toLocalDate()
-            val minutes = Duration.between(now, at).seconds.coerceAtLeast(0).let { (it + 59) / 60 }
-            return listOfNotNull(
-                if (alert.readTime) "at ${clock.format(at)}" + if (nextDay) " tomorrow" else "" else null,
-                if (alert.readMinutes) "in $minutes ${if (minutes == 1L) "minute" else "minutes"}" else null
-            ).joinToString(", ")
+            return alert.spokenTiming(at, now).mapIndexed { index, value ->
+                if (index == 0 && alert.readTime) "at $value" else value
+            }.joinToString(", ")
         }
         return buildString {
-            append("Google Maps estimates")
-            if (alert.readDirection) append(" for the route to ${journey.destination}")
-            append(". ")
+            if (alert.readDirection) append("Toward ${journey.destination}. ")
             rides.forEachIndexed { index, ride ->
-                if (index > 0 && !ride.walkBefore.isZero) {
+                if (includeWalkingDirections && index > 0 && !ride.walkBefore.isZero) {
                     val minutes = (ride.walkBefore.seconds + 59) / 60
                     append("Walk about $minutes ${if (minutes == 1L) "minute" else "minutes"} to connect. ")
                 }
-                append(if (index == 0) "Board bus " else "Then board bus ")
-                append(ride.line)
-                if (alert.readStop) append(" at ${ride.board}")
-                append(" ${time(ride.depart)}. Get off")
-                if (alert.readStop) append(" at ${ride.alight}")
-                append(" ${time(ride.arrive)}. ")
+                val board = listOfNotNull(
+                    if (alert.speaksBusNumber) "bus ${ride.line}" else null,
+                    if (alert.readStop) "at ${ride.board}" else null,
+                    time(ride.depart).takeIf { it.isNotEmpty() }
+                )
+                if (board.isNotEmpty()) {
+                    append(if (index == 0) "Board " else "Then board ")
+                    append(board.joinToString(" "))
+                    append(". ")
+                }
+                val alight = listOfNotNull(
+                    if (alert.readStop) "at ${ride.alight}" else null,
+                    time(ride.arrive).takeIf { it.isNotEmpty() }
+                )
+                if (alight.isNotEmpty()) append("Get off ${alight.joinToString(" ")}. ")
             }
         }.trim()
     }

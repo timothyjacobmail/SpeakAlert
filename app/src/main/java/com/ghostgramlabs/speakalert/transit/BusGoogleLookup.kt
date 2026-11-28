@@ -22,9 +22,8 @@ internal object BusGoogleLookup {
     suspend fun announce(context: Context, text: String): String {
         val alert = BusAlert.decode(text) ?: return "Bus alert settings could not be read. Please edit this reminder."
         return resolve(context, alert).joinToString(" ") { (journey, result) ->
-            if (journey.connectedRoute) result.connection?.announcement(alert, journey, Instant.now())
-                ?: "Bus route from ${journey.stop.name} to ${journey.destination}. ${result.status}"
-            else BusAlert.announcement(journey, result.estimate, Instant.now(), alert)
+            result.connection?.announcement(alert, journey, Instant.now())
+                ?: BusAlert.announcement(journey, result.estimate, Instant.now(), alert)
         }
     }
 
@@ -92,7 +91,8 @@ internal object BusGoogleLookup {
                 val connectionPlan = BusConnections.select(reply, journey, now)
                     ?: return Result(if (journey.line.isBlank()) "Google Maps returned no reachable bus itinerary."
                         else "Google Maps returned no reachable connection using ${journey.linesInOrder.joinToString(" then ")}.")
-                return Result(connectionPlan.announcement(BusAlert(listOf(journey)), journey, now), connection = connectionPlan)
+                val preview = connectionPlan.announcement(BusAlert(listOf(journey)), journey, now, includeWalkingDirections = true)
+                return Result(preview, connection = connectionPlan)
             }
             val estimate = selectEstimate(reply, journey, now)
             return if (estimate == null) Result("Connected. No matching first-leg bus ${journey.line} was returned at this stop. This is not a complete departure board.")

@@ -25,12 +25,25 @@ class BusAlertTest {
         assertFalse(BusAlert(emptyList()).valid())
         assertFalse(BusAlert(List(9) { custom }).valid())
         assertFalse(BusAlert(listOf(custom.copy(enabled = false))).valid())
-        assertFalse(BusAlert(listOf(custom), readTime = false, readMinutes = false).valid())
+        assertFalse(BusAlert(listOf(custom), readTime = false, readMinutes = false, readStop = false, readBusNumber = false).valid())
         assertFalse(custom.copy(stop = custom.stop.copy(latitude = 200.0, longitude = 50.0)).valid())
         assertFalse(custom.copy(offlineM2 = true).hasTimetable())
         assertFalse(BusAlert.default().journeys.first().copy(line = "111").hasTimetable())
-        assertTrue(BusAlert.announcement(custom, null, now, BusAlert(listOf(custom))).startsWith("No matching Google Maps estimate"))
+        assertTrue(BusAlert.announcement(custom, null, now, BusAlert(listOf(custom))).contains("departure time unavailable"))
         assertTrue(BusAlert.announcement(BusAlert.default().journeys.first(), null, now, BusAlert.default()).contains("5:03 PM"))
+    }
+    @Test fun readingOnlyTimeOmitsTheLineStopAndSource() {
+        val options = BusAlert(listOf(custom), readStop = false, readBusNumber = false)
+        val departure = now.plusSeconds(600)
+        val saved = requireNotNull(BusAlert.decode(BusAlert.encode(options)))
+        assertEquals("5:00 PM.", BusAlert.announcement(custom, departure, now, saved))
+        assertEquals("Bus 111, 5:00 PM.", BusAlert.announcement(custom, departure, now, saved.copy(readBusNumber = true)))
+        assertEquals("Bus 111, Central Bus Station, 5:00 PM.",
+            BusAlert.announcement(custom, departure, now, saved.copy(readBusNumber = true, readStop = true)))
+        assertEquals("Central Bus Station.",
+            BusAlert.announcement(custom, null, now, saved.copy(readTime = false, readStop = true)))
+        // Legacy payloads have no number flag and continue speaking their line.
+        assertTrue(requireNotNull(BusAlert.decode(BusAlert.encode(BusAlert(listOf(custom))))).speaksBusNumber)
     }
     @Test fun speechOptionsControlTimeCountdownStopAndDirection() {
         val departure = now.plusSeconds(61)

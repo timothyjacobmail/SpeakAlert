@@ -48,13 +48,20 @@ class BusConnectionsTest {
         val result = select(alternative(first, second("13:22", "13:35")),
             alternative(first, walk(240), second("13:27", "13:45")),
             alternative(first, walk(240), second("13:30", "14:00")), filter = "m2, 102")!!
-        val words = result.announcement(BusAlert(listOf(route)), route, now)
+        val words = result.announcement(BusAlert(listOf(route)), route, now, includeWalkingDirections = true)
         for (phrase in listOf("M2 at Office stop at 5:10 PM", "Exchange A at 5:25 PM", "Walk about 4 minutes",
             "102 at Exchange B at 5:30 PM", "City stop at 6:00 PM")) assertTrue(words, phrase in words)
         val relative = result.announcement(BusAlert(listOf(route), readTime = false, readMinutes = true, readStop = false), route, now)
         assertTrue(relative.contains("M2 in 20 minutes"))
         assertFalse(relative.contains("Exchange"))
         assertFalse(relative.contains("PM"))
+        val timesOnly = result.announcement(BusAlert(listOf(route), readStop = false, readBusNumber = false), route, now)
+        assertTrue(timesOnly.contains("5:10 PM"))
+        assertTrue(timesOnly.contains("5:30 PM"))
+        assertFalse(timesOnly.contains("M2"))
+        assertFalse(timesOnly.contains("102"))
+        assertFalse(timesOnly.contains("Exchange"))
+        assertFalse(timesOnly.contains("Walk"))
     }
     @Test fun rejectsIncompleteMixedModeOrWrongLinePlansAndNeverStitchesAlternatives() {
         val direct = alternative(ride("X", "13:03", "13:57", "Start", "End"), walk(600))

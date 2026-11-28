@@ -7,7 +7,8 @@ import java.util.Locale
 internal data class BusDepartureNotification(
     val compactText: String,
     val expandedText: String,
-    val expiresAt: Instant
+    val expiresAt: Instant,
+    val departureCount: Int
 )
 
 internal fun busDepartureNotification(
@@ -36,7 +37,8 @@ internal fun busDepartureNotification(
             val source = if (it.live) "Google Maps estimate" else "Scheduled"
             "Bus ${it.line} at ${displayTime(it.time)}\n${it.stop} · $source"
         },
-        expiresAt = departures.last().time
+        expiresAt = departures.last().time,
+        departureCount = departures.size
     )
 }
 
