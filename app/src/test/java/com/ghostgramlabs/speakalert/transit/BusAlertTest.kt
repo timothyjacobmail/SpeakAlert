@@ -45,6 +45,19 @@ class BusAlertTest {
         // Legacy payloads have no number flag and continue speaking their line.
         assertTrue(requireNotNull(BusAlert.decode(BusAlert.encode(BusAlert(listOf(custom))))).speaksBusNumber)
     }
+    @Test fun timingSourceIsOptionalAndReflectsTheActualSource() {
+        val timeOnly = BusAlert(listOf(custom), readStop = false, readBusNumber = false)
+        val withSource = timeOnly.copy(announceTimingSource = true)
+        val saved = requireNotNull(BusAlert.decode(BusAlert.encode(withSource)))
+        assertFalse(requireNotNull(BusAlert.decode(BusAlert.encode(timeOnly))).announceTimingSource)
+        assertEquals("Google Maps estimates: 5:00 PM.",
+            BusAlert.announcement(custom, now.plusSeconds(600), now, saved))
+        assertEquals("The timetable lists: 5:03 PM.",
+            BusAlert.announcement(BusAlert.default().journeys.single(), null, now, saved))
+        assertEquals("departure time unavailable.", BusAlert.announcement(custom, null, now, saved))
+        assertEquals("Bus 111.", BusAlert.announcement(custom, now.plusSeconds(600), now,
+            saved.copy(readTime = false, readBusNumber = true)))
+    }
     @Test fun speechOptionsControlTimeCountdownStopAndDirection() {
         val departure = now.plusSeconds(61)
         val alert = BusAlert(listOf(custom), readTime = false, readMinutes = true, readStop = false, readDirection = true)

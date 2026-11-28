@@ -39,9 +39,10 @@ data class BusJourney(val stop: BusStop, val line: String, val destination: Stri
 @Keep
 data class BusAlert(val journeys: List<BusJourney>, val readTime: Boolean = true,
     val readMinutes: Boolean = false, val readStop: Boolean = true, val readDirection: Boolean = false,
-    val readBusNumber: Boolean? = null) {
+    val readBusNumber: Boolean? = null, val announceTimingSource: Boolean = false) {
     // Older reminders always read the bus number and have no saved flag.
     val speaksBusNumber get() = readBusNumber != false
+    internal val speaksTimingSource get() = announceTimingSource && (readTime || readMinutes)
     internal val spokenFieldCount get() = listOf(speaksBusNumber, readTime, readMinutes, readStop, readDirection).count { it }
     fun valid() = journeys.size in 1..8 && journeys.all { it.valid() } && journeys.any { it.enabled } &&
         spokenFieldCount > 0
@@ -85,7 +86,8 @@ data class BusAlert(val journeys: List<BusJourney>, val readTime: Boolean = true
 
         fun announcement(journey: BusJourney, departure: Instant?, now: Instant, options: BusAlert,
             zone: ZoneId = M2Timetable.zone): String {
-            val next = departure?.takeIf { it >= now } ?: if (journey.hasTimetable()) M2Timetable.nextScheduled(now) else null
+            val estimate = departure?.takeIf { it >= now }
+            val next = estimate ?: if (journey.hasTimetable()) M2Timetable.nextScheduled(now) else null
             val details = listOfNotNull(
                 if (options.speaksBusNumber) {
                     if (journey.line.isBlank()) "bus number unavailable" else "Bus ${journey.line}"
@@ -97,7 +99,10 @@ data class BusAlert(val journeys: List<BusJourney>, val readTime: Boolean = true
                 options.readTime || options.readMinutes -> listOf("departure time unavailable")
                 else -> emptyList()
             }
-            return details.joinToString(", ", postfix = ".")
+            val source = if (next != null && options.speaksTimingSource) {
+                if (estimate != null) "Google Maps estimates: " else "The timetable lists: "
+            } else ""
+            return source + details.joinToString(", ", postfix = ".")
         }
     }
 }

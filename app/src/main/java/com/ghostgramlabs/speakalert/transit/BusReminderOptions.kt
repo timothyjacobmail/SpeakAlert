@@ -90,6 +90,9 @@ fun BusReminderOptions(alert: BusAlert, onChange: (BusAlert) -> Unit) {
     BusCheck("Minutes remaining", alert.readMinutes, !alert.readMinutes || canUncheck) { onChange(alert.copy(readMinutes = it)) }
     BusCheck("Stop name", alert.readStop, !alert.readStop || canUncheck) { onChange(alert.copy(readStop = it)) }
     BusCheck("Direction / destination", alert.readDirection, !alert.readDirection || canUncheck) { onChange(alert.copy(readDirection = it)) }
+    BusCheck("Announce timing source", alert.announceTimingSource, alert.readTime || alert.readMinutes || alert.announceTimingSource) {
+        onChange(alert.copy(announceTimingSource = it))
+    }
     Text("Choose at least one detail to read aloud. Your choices apply when you save the reminder.",
         style = MaterialTheme.typography.bodySmall)
     M2ReminderOptions(alert.journeys.first { it.enabled })

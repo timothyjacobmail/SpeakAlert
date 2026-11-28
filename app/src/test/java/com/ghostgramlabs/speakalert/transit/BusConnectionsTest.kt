@@ -62,6 +62,9 @@ class BusConnectionsTest {
         assertFalse(timesOnly.contains("102"))
         assertFalse(timesOnly.contains("Exchange"))
         assertFalse(timesOnly.contains("Walk"))
+        assertFalse(timesOnly.contains("Google Maps estimates"))
+        assertTrue(result.announcement(BusAlert(listOf(route), announceTimingSource = true), route, now)
+            .startsWith("Google Maps estimates. "))
     }
     @Test fun rejectsIncompleteMixedModeOrWrongLinePlansAndNeverStitchesAlternatives() {
         val direct = alternative(ride("X", "13:03", "13:57", "Start", "End"), walk(600))

@@ -21,6 +21,7 @@ internal data class BusConnection(val rides: List<BusRide>, val finish: Instant)
             }.joinToString(", ")
         }
         return buildString {
+            if (alert.speaksTimingSource) append("Google Maps estimates. ")
             if (alert.readDirection) append("Toward ${journey.destination}. ")
             rides.forEachIndexed { index, ride ->
                 if (includeWalkingDirections && index > 0 && !ride.walkBefore.isZero) {
