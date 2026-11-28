@@ -21,6 +21,19 @@ class BusAlertTest {
         assertTrue(BusAlert.isToken("Bus alerts · unknown\n[SpeakAlertBus:2]\n{}"))
         assertNull(BusAlert.decode("Bus alerts · unknown\n[SpeakAlertBus:2]\n{}"))
     }
+    @Test fun formattedBusPayloadStillOpensInTheBusEditorAndDisplaysOnlyItsSummary() {
+        val alert = BusAlert(listOf(custom))
+        val encoded = BusAlert.encode(alert)
+        val summary = "Bus alerts · 111 at Central Bus Station"
+        for (text in listOf(encoded, "  " + encoded.replace("\n", "\r\n"), encoded.replace("\n", " "))) {
+            assertTrue(BusAlert.isToken(text))
+            assertEquals(alert, BusAlert.decode(text))
+            assertEquals(summary, BusAlert.display(text))
+        }
+        val note = "Remember to ask about [SpeakAlertBus:1]"
+        assertFalse(BusAlert.isToken(note))
+        assertEquals(note, BusAlert.display(note))
+    }
     @Test fun validatesBoundsAndNeverUsesM2TimesForAnotherStopOrLine() {
         assertFalse(BusAlert(emptyList()).valid())
         assertFalse(BusAlert(List(9) { custom }).valid())

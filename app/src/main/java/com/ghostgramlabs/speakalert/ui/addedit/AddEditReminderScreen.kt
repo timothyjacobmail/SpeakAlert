@@ -308,10 +308,18 @@ fun AddEditReminderScreen(
                     }) { Text("Bus alerts · Choose stops and lines") }
                 }
                 busAlert?.let { alert -> BusReminderOptions(alert) { viewModel.updateReminderText(BusAlert.encode(it)) } }
+                if (isBusAlert && busAlert == null) {
+                    Text(BusAlert.display(uiState.reminderText).orEmpty())
+                    Text(
+                        "SpeakAlert couldn’t open these bus settings. Create a new bus reminder to choose its routes and stops.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 if (isBusAlert && !uiState.recordedAudioPath.isNullOrBlank()) Text(
                     "Attached audio plays instead of a bus lookup. Remove it below to hear bus updates.",
                     style = MaterialTheme.typography.bodySmall)
-                Text(
+                if (!isBusAlert) Text(
                     text = stringResource(R.string.ae_content_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

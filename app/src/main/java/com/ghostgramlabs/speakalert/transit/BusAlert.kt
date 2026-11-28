@@ -49,24 +49,36 @@ data class BusAlert(val journeys: List<BusJourney>, val readTime: Boolean = true
     companion object {
         private const val PREFIX = "Bus alerts · "
         private const val MARKER = "\n[SpeakAlertBus:1]\n"
+        private val payloadMarker = Regex("""\r?\n[ \t]*\[SpeakAlertBus:(\d+)]\s*""")
+        private val inlinePayloadMarker = Regex("""\s+\[SpeakAlertBus:(\d+)]\s*(?=\{)""")
         val defaultStop = BusStop("11700", "Al Hayal St / Tawjeeh Integrated Services",
             "Al Hayal St / Tawjeeh Integrated Services bus stop, Mussafah, Abu Dhabi, UAE", 24.3799795, 54.5104999)
         const val defaultDestination = "Mazyad Mall, Mohamed Bin Zayed City, Abu Dhabi, UAE"
         fun default() = BusAlert(listOf(BusJourney(defaultStop, "M2", defaultDestination, offlineM2 = true)))
-        fun isToken(text: String?) = text == M2Timetable.TOKEN ||
-            (text?.startsWith(PREFIX) == true && text.contains("\n[SpeakAlertBus:"))
+        private fun markerIn(text: String): MatchResult? {
+            if (!text.trimStart().startsWith(PREFIX)) return null
+            return payloadMarker.find(text) ?: inlinePayloadMarker.find(text)
+        }
+
+        fun isToken(text: String?) = text?.trim() == M2Timetable.TOKEN ||
+            (text != null && markerIn(text) != null)
         fun decode(text: String?): BusAlert? {
-            if (text == M2Timetable.TOKEN) return default()
-            if (!isToken(text) || text == null || text.length > 32000) return null
-            return runCatching { Gson().fromJson(text.substringAfter(MARKER), BusAlert::class.java).takeIf { it.valid() } }.getOrNull()
+            if (text?.trim() == M2Timetable.TOKEN) return default()
+            if (text == null || text.length > 32000) return null
+            val marker = markerIn(text) ?: return null
+            if (marker.groupValues[1] != "1") return null
+            return runCatching {
+                Gson().fromJson(text.substring(marker.range.last + 1), BusAlert::class.java).takeIf { it.valid() }
+            }.getOrNull()
         }
         fun encode(alert: BusAlert): String {
             require(alert.valid())
             val summary = alert.journeys.filter { it.enabled }.joinToString("; ") { if (it.connectedRoute) "${it.title} from ${it.stop.name} to ${it.destination}" else "${it.line} at ${it.stop.name}" }
             return PREFIX + summary + MARKER + Gson().toJson(alert)
         }
-        fun display(text: String?): String? = if (isToken(text) && text != M2Timetable.TOKEN)
-            text?.substringBefore("\n[SpeakAlertBus:") else text
+        fun display(text: String?): String? = text?.let {
+            markerIn(it)?.let { marker -> it.substring(0, marker.range.first).trim() } ?: it
+        }
 
         fun matchesStop(stop: BusStop, name: String, latitude: Double?, longitude: Double?): Boolean {
             fun normalized(s: String) = s.lowercase(Locale.ROOT).replace(Regex("\\bstreet\\b"), "st")

@@ -458,7 +458,8 @@ fun ReminderDetailsScreen(
                 }
             
                 // TEXT CONTENT Section (if text exists)
-                if (!item.reminderText.isNullOrBlank()) {
+                val message = com.ghostgramlabs.speakalert.transit.BusAlert.display(item.reminderText)
+                if (!message.isNullOrBlank()) {
                     SectionCard(title = stringResource(R.string.ae_msg_label)) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -470,7 +471,7 @@ fun ReminderDetailsScreen(
                             )
                         ) {
                             Text(
-                                text = item.reminderText,
+                                text = message,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(16.dp)
